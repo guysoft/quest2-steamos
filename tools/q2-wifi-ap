@@ -1,0 +1,119 @@
+#!/bin/bash
+# Temporary AP for q2-wifi-lab. Use only wlp2s0, leaving eth0 as the uplink.
+set -euo pipefail
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd "$(dirname "$0")"
+dev=wlp2s0
+uuid=$(cat /proc/sys/kernel/random/uuid)
+name=q2-lab-$(openssl rand -hex 6)
+profile=(type wifi ifname "$dev" con-name "$name" connection.uuid "$uuid" ssid "$name"
+    save no autoconnect no wifi.mode ap wifi.band bg wifi.channel 11
+    wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn
+    ipv4.method manual ipv4.addresses 192.0.2.1/30 ipv4.never-default yes
+    ipv4.forwarding 0 ipv6.method disabled)
+if compgen -G '/sys/class/net/p2p-wlp2s0-*' >/dev/null; then
+    echo 'Existing Wi-Fi Direct group in use; stopping.' >&2; exit 1
+fi
+[[ -z $(ip -4 route show table all match 192.0.2.0/30 | grep -v '^default') ]]
+station=$(nmcli -g GENERAL.CON-UUID device show wlp2s0)
+[[ $station =~ ^[a-f0-9-]{36}$ ]]
+[[ $(nmcli -g 802-11-wireless.mode con show uuid "$station") == infrastructure ]]
+ethernet=$(nmcli -g GENERAL.CON-UUID device show eth0)
+[[ $ethernet =~ ^[a-f0-9-]{36}$ ]]
+wired() {
+    [[ $(cat /sys/class/net/eth0/carrier) == 1 &&
+       $(nmcli -g GENERAL.CON-UUID device show eth0) == "$ethernet" &&
+       $(ip -4 route get 1.1.1.1) == *" dev eth0 "* &&
+       $(ip -6 route get 2606:4700:4700::1111) == *" dev eth0 "* ]]
+}
+wired || { echo 'Ethernet is not the primary route; stopping.' >&2; exit 1; }
+if [[ ${1:-} == check ]]; then
+    nmcli --offline connection add "${profile[@]}" wifi-sec.psk dummy-password >/dev/null
+    exit
+fi
+[[ ${1:-} == start && $EUID == 0 && -n ${SUDO_USER:-} && $SUDO_USER != root ]]
+rollback=q2lab-rollback-$uuid
+
+# This PC forwards IP for other interfaces. Block before NAT/routing, even if
+# NetworkManager or Docker changes forwarding. Leave ARP and WPA alone.
+guard() {
+    nft -f - <<'RULES'
+create table inet q2lab
+add chain inet q2lab incoming { type filter hook prerouting priority -310; policy accept; }
+add rule inet q2lab incoming iifname "wlp2s0" ip saddr 192.0.2.2 ip daddr 192.0.2.1 icmp type echo-request counter accept
+add rule inet q2lab incoming iifname "wlp2s0" counter drop
+add chain inet q2lab outgoing { type filter hook output priority -310; policy accept; }
+add rule inet q2lab outgoing oifname "wlp2s0" ip saddr 192.0.2.1 ip daddr 192.0.2.2 icmp type echo-reply counter accept
+add rule inet q2lab outgoing oifname "wlp2s0" counter drop
+RULES
+}
+restore() {
+    local lab=$1 original=$2
+    if nmcli -g connection.uuid con show uuid "$lab" >/dev/null 2>&1; then
+        nmcli --wait 12 con delete uuid "$lab" || return 1
+    fi
+    if iw dev wlp2s0 info | grep -q 'type AP'; then
+        nmcli --wait 10 dev disconnect wlp2s0 || return 1
+    fi
+    if nft list table inet q2lab >/dev/null 2>&1; then
+        nft delete table inet q2lab || return 1
+    fi
+    if [[ $(nmcli -g GENERAL.CON-UUID dev show wlp2s0) != "$original" ||
+          $(nmcli -g GENERAL.STATE dev show wlp2s0) != '100 (connected)' ]]; then
+        nmcli --wait 35 con up uuid "$original" ifname wlp2s0 || return 1
+    fi
+    [[ $(nmcli -g GENERAL.CON-UUID dev show wlp2s0) == "$original" ]]
+}
+cleanup() {
+    set +e
+    if [[ -n ${client:-} ]]; then
+        kill -TERM "$client" 2>/dev/null
+        wait "$client"
+    fi
+    if [[ -n ${capture:-} ]]; then
+        kill -INT "$capture" 2>/dev/null
+        wait "$capture"
+    fi
+    nft list table inet q2lab
+    restore "$uuid" "$station" || { echo 'Restore failed; retry timer left active.' >&2; exit 1; }
+    systemctl stop "$rollback.timer" 2>/dev/null
+    wired || { echo 'Check Ethernet after cleanup.' >&2; exit 1; }
+    echo 'Lab profile and firewall removed. Original Wi-Fi restored. Ethernet still primary.'
+}
+if nft list table inet q2lab >/dev/null 2>&1; then echo 'Existing lab guard; stopping.'; exit 1; fi
+# Independent of this terminal. Only undo this run's temporary resources.
+systemd-run --quiet --collect --unit="$rollback" --on-active=180s \
+    --timer-property=AccuracySec=1s --expand-environment=no /bin/bash -c "
+        export LC_ALL=C
+        $(declare -f restore)
+        restore '$uuid' '$station'"
+systemctl is-active --quiet "$rollback.timer"
+echo "PC rollback armed: $rollback.timer"
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+key=$(openssl rand -hex 20)
+nmcli con add "${profile[@]}" wifi-sec.psk "$key"
+wired
+guard
+nmcli --wait 25 con up uuid "$uuid" ifname "$dev"
+iw dev "$dev" info | grep -F 'type AP'
+ip -4 address show dev "$dev" | grep -F 'inet 192.0.2.1/30'
+nft list table inet q2lab >/dev/null
+wired || { echo 'Ethernet changed, rolling back.' >&2; exit 1; }
+curl -q -4 --interface eth0 --connect-timeout 5 --max-time 10 -fsS -o /dev/null \
+    -w 'Wired HTTPS during AP: %{http_code} (%{local_ip})\n' https://example.com/
+# Print packet summaries rather than recording payloads. Start before giving
+# the Quest credentials. Do not run the USB console as the PC's root user.
+tcpdump -i "$dev" -p -nn -l -q 'ip or ip6' &
+capture=$!
+sleep 1
+kill -0 "$capture"
+runuser -u "$SUDO_USER" -- "$PWD/q2-wifi-lab" client <<<"$name $key" &
+client=$!
+while kill -0 "$client" 2>/dev/null; do
+    wired || { echo 'Ethernet changed, rolling back.' >&2; exit 1; }
+    sleep 1
+done
+wait "$client"
+unset client
+kill -0 "$capture"
