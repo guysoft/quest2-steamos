@@ -1,0 +1,39 @@
+#!/bin/bash
+# Wait for the Quest SteamOS USB console, then run one command exactly once.
+set -euo pipefail
+cmd=${1:-'id; cat /proc/sys/kernel/random/boot_id; uptime'}
+if (( $# > 1 )); then echo "usage: q2sh 'shell command'" >&2; exit 2; fi
+deadline=$((SECONDS + ${Q2_WAIT:-60}))
+while :; do
+    for dev in /dev/serial/by-id/usb-{q2port_Quest_2_SteamOS,1d6b_Quest_2_serial_console}_q2-steamos-if*; do
+        [[ -c $dev ]] && break 2
+    done
+    if (( SECONDS >= deadline )); then echo "Quest USB console not found" >&2; exit 1; fi
+    sleep .2
+done
+exec 3<>"$dev"
+flock -n 3 || { echo "Quest console busy" >&2; exit 1; }
+stty raw -echo clocal -hupcl 115200 <&3
+# Only retry the handshake. Split markers so echoed input cannot look like output.
+tag=q2$RANDOM$RANDOM
+while :; do
+    printf '\nprintf "\\n%%s%%s\\n" %s ready\n' "$tag" >&3
+    while IFS= read -r -t 1 line <&3; do
+        [[ ${line%$'\r'} == "${tag}ready" ]] && break 2
+        (( SECONDS < deadline )) || break
+    done
+    if (( SECONDS >= deadline )); then echo "Quest shell did not respond" >&2; exit 1; fi
+done
+printf 'printf "\\n%%s%%s\\n" %s begin; ( export SYSTEMD_PAGER=cat SYSTEMD_COLORS=0; %s ); printf "\\n%%s%%s:%%s\\n" %s end "$?"\n' \
+    "$tag" "$cmd" "$tag" >&3
+started=0
+while IFS= read -r -t "${Q2_TIMEOUT:-30}" line <&3; do
+    line=${line%$'\r'}
+    case "$line" in
+        "${tag}begin") started=1 ;;
+        "${tag}end:"[0-9]*) exit "${line##*:}" ;;
+        *) if (( started )); then printf '%s\n' "$line"; fi ;;
+    esac
+done
+echo "Quest disconnected or timed out before reporting command status" >&2
+exit 1
