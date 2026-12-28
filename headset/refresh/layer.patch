@@ -1,0 +1,12 @@
+--- a/q2vrdisplay.c
++++ b/q2vrdisplay.c
+@@ -96,0 +97 @@
++static uint64_t panel_period_ns = 11111111ull;
+@@ -230 +231 @@
+-		if (fn && t >= fn && t - fn < 1000000000ull && envi("Q2VR_FLIPCLOCK", 1)) { vs = fn; P = sP ? sP : 11111111ull; s2 = 0; }
++		if (fn && t >= fn && t - fn < 1000000000ull && envi("Q2VR_FLIPCLOCK", 1)) { vs = fn; P = DHZ == 120 || !sP ? panel_period_ns : sP; s2 = 0; }
+@@ -1130 +1131 @@
+-		if (g_pi_last) { uint64_t r = (t - g_pi_last + 5555555ull) / 11111111ull; g_pi_hist[r > 5 ? 5 : r]++; }
++		if (g_pi_last) { uint64_t r = (t - g_pi_last + panel_period_ns / 2) / panel_period_ns; g_pi_hist[r > 5 ? 5 : r]++; }
+@@ -2019,0 +2021 @@
++	panel_period_ns = 1000000000ull / (DHZ == 120 ? 120 : 90);
