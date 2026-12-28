@@ -1,0 +1,16 @@
+#!/bin/sh
+# The port regenerates q2vrd on every boot. Keep its original timeout and
+# GPU-warp readiness test, but also accept the KMS path used by this headset.
+cat > /run/q2vrd-kms <<'EOF' || exec /usr/bin/q2vrd
+kms_ready() {
+    [ -S /run/q2kms.sock ] && [ -s /run/q2kms.ready ] && [ -e /tmp/q2glenv.done ] &&
+        pgrep -a -x q2blit | grep -q -- ' -K ' &&
+        pgrep -x trackingservice >/dev/null &&
+        grep -qs 'newest state at' /var/log/q2/metapose.txt
+}
+EOF
+sed '/q2warp.*q2blit/s/; do sleep 1;/; do\
+    if kms_ready; then L "KMS and tracking ready, skipping remaining GPU warp wait"; break; fi\
+    sleep 1;/' /usr/bin/q2vrd >> /run/q2vrd-kms || exec /usr/bin/q2vrd
+/bin/sh -n /run/q2vrd-kms || exec /usr/bin/q2vrd
+exec /bin/sh /run/q2vrd-kms
