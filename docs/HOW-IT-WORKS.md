@@ -81,6 +81,10 @@ SteamVR is also set as the OpenXR runtime, like the Frame does it.
 
 The Quest 2 has no Linux tracking stack, so it runs Meta's. `q2island` attaches the headset's Android partitions **read-only** and starts Meta's tracking services in a small sandbox. That needs a preload shim for logging, SELinux and Android properties, plus stand-ins for two Meta system services. `q2metapose` copies the poses into `/dev/shm/q2pose`, and `q2ctlinput` reads buttons, sticks and triggers from the SyncBoss data stream into `/dev/shm/q2ctl`. The byte layouts are in `tracking-kit/README.txt`.
 
+`q2island` gives the tracking services a private network namespace with only loopback up. They don't need Wi-Fi to pass poses to SteamVR. Steam keeps its usual network access. If namespace setup fails, `q2island` stops that attempt rather than running the services on the host network. This applies to live tracking, the head-only retry and `q2island test`.
+
+To check a running tracker from a root shell, compare `readlink /proc/1/ns/net` with `readlink /proc/$(cat /run/q2island/tracking.pid)/ns/net`. The IDs should differ and match the latest `host=` and `island=` entries in `/var/log/q2/island/run.txt`. This isolates direct network access; shared files and local IPC still work.
+
 The first tracking attempt used the four tracking cameras directly: `q2camd` for capture, `q2blobs` for the controller LEDs, `q2ctltrack` for pose. It's still in the image but not started, because Meta's tracker works better.
 
 ## Steam

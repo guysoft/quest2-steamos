@@ -1,5 +1,5 @@
 #!/bin/bash
-# q2island-inner (desk-249) - runs inside a PRIVATE mount namespace (started by q2island via unshare -m).
+# q2island-inner (desk-249) - q2island starts this in private mount and network namespaces (unshare -m -n).
 # Builds an Android root from this headset's own Meta partitions (read-only), blocks every firmware path, starts
 # Meta's service managers + sensors service + tracking service + our stand-ins, watches them for ~75 s, records
 # everything, then stops them all.  Never writes to a stock partition; never runs Meta's init scripts or fw_init.
