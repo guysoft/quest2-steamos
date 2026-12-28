@@ -1,0 +1,77 @@
+# Quest 2 development headset
+
+`integration/headset` combines the ten branches below. The reference device
+is an unlocked Quest 2 on v59, running SteamOS from internal storage on
+slot A. Its **boot image** is based on the upstream [v0.1 release](https://github.com/URFAVF3MBOY/quest2-steamos/releases/tag/v0.1).
+The **SteamOS overlay** contains the additional files installed on the root
+filesystem. Both parts are needed to reproduce the setup.
+
+## Review one feature
+
+Each branch link opens its diff. The headset changes start at upstream
+`cdda29c`. The audit builds on the PC USB shell, and the Wi-Fi test builds
+on the audit, so those links show only the additional work.
+
+| Branch | What it contributes |
+| --- | --- |
+| [privacy/isolate-tracking](https://github.com/guysoft/quest2-steamos/compare/cdda29c...privacy/isolate-tracking) | Private network namespace for tracking, retry and timed test. [Draft PR #12](https://github.com/URFAVF3MBOY/quest2-steamos/pull/12) |
+| [fix/boot-slot](https://github.com/guysoft/quest2-steamos/compare/cdda29c...fix/boot-slot) | [Restore the observed boot success flag](slot.md) |
+| [feat/usb-debug-mode](https://github.com/guysoft/quest2-steamos/compare/cdda29c...feat/usb-debug-mode) | [Automatic serial gadget](usb.md) |
+| [feat/boot-progress](https://github.com/guysoft/quest2-steamos/compare/cdda29c...feat/boot-progress) | [In-headset startup status](boot-progress.md) |
+| [perf/steamvr-startup](https://github.com/guysoft/quest2-steamos/compare/cdda29c...perf/steamvr-startup) | [KMS readiness instead of a fixed wait](steamvr-startup.md) |
+| [fix/dashboard-recovery](https://github.com/guysoft/quest2-steamos/compare/cdda29c...fix/dashboard-recovery) | [SteamVR dashboard on Gamescope](dashboard.md) |
+| [fix/stereo-alignment](https://github.com/guysoft/quest2-steamos/compare/cdda29c...fix/stereo-alignment) | [Eye order preset for the rotated panel](stereo.md) |
+| [feat/usb-shell](https://github.com/guysoft/quest2-steamos/compare/cdda29c...feat/usb-shell) | [PC command runner](usb-shell.md) |
+| [feat/privacy-audit](https://github.com/guysoft/quest2-steamos/compare/feat/usb-shell...feat/privacy-audit) | [Live isolation checks](privacy-audit.md) |
+| [test/isolated-wifi](https://github.com/guysoft/quest2-steamos/compare/feat/privacy-audit...test/isolated-wifi) | [Local-only access point and packet capture](wifi-lab.md) |
+
+## Build the two artifacts
+
+Run from the checkout root on Linux with Bash, Python 3, GNU coreutils,
+sed, cpio, gzip and tar. Download `boot_steamos.img` from the **upstream
+v0.1 release** above. Use a new output directory.
+
+```sh
+headset/build.sh /path/to/boot_steamos.img ../headset-out
+tar -tvf ../headset-out/overlay.tar
+```
+
+The builder checks the input hash, modifies the release's `init` and
+`q2island.sh` using the fork's existing image tools, and preserves the
+release kernel, device tree and command line. This avoids substituting
+the much newer `main` init for the one tested on hardware. The regular
+`image/build.sh` is for upstream builds, not this configuration.
+
+- `boot.img` includes the tracking, slot and USB changes. **This image
+  writes boot_a GPT attributes in the specific case described in [slot.md](slot.md)
+  and exposes a passwordless root shell on USB.** It is a development
+  build for a trusted physical environment.
+- `overlay.tar` contains six files and three symlinks relative to the
+  SteamOS root. Preserve ownership, modes and symlinks when staging it on
+  the persistent filesystem. Review and back up any conflicting paths
+  first. It includes no accounts, network profiles, controller IDs,
+  calibration data, applications or games. The reference has no `usb-host`,
+  `noautostart` or `ipdpos` override under `/var/lib/q2`.
+- `SHA256SUMS` covers both files. Building does not install or flash them.
+
+## Check the reference device
+
+With the USB console connected and SteamVR running:
+
+```sh
+headset/verify.sh ../headset-out
+tools/q2-audit
+```
+
+The verifier reads the image-length prefix of `boot_a` and compares its
+SHA-256 with the local build. It checks the six persistent files against
+`headset/rootfs`, the targets of all three symlinks, automatic USB mode
+and dashboard service status. Neither command changes the installation.
+
+The tested image was 66,207,744 bytes. The reference build used Python
+3.14.7 with `1.3.1.zlib-ng`; other compressors can produce different bytes.
+
+```text
+601dad6073f1070743c4aaeb52b7a39ecd462cbfe985813436d71e4f62b37d94  boot.img
+7ec82ed7502f8290fdd45a984781df943af98273de2081971c92f5edbc477812  overlay.tar
+```
