@@ -9,7 +9,10 @@ kms_ready() {
         grep -qs 'newest state at' /var/log/q2/metapose.txt
 }
 EOF
-sed '/q2warp.*q2blit/s/; do sleep 1;/; do\
+vrtest=/usr/bin/q2vrtest
+[ ! -x /usr/local/lib/q2-hz/run-vr ] || vrtest=/usr/local/lib/q2-hz/run-vr
+sed -e "s|^    /usr/bin/q2vrtest 0 |    $vrtest 0 |" \
+    -e '/q2warp.*q2blit/s/; do sleep 1;/; do\
     if kms_ready; then L "KMS and tracking ready, skipping remaining GPU warp wait"; break; fi\
     sleep 1;/' /usr/bin/q2vrd >> /run/q2vrd-kms || exec /usr/bin/q2vrd
 /bin/sh -n /run/q2vrd-kms || exec /usr/bin/q2vrd

@@ -1,16 +1,20 @@
 # Quest 2 development headset
 
-`integration/headset` combines the ten branches below. The reference device
+`integration/headset` combines the eleven branches below. The reference device
 is an unlocked Quest 2 on v59, running SteamOS from internal storage on
 slot A. Its **boot image** is based on the upstream [v0.1 release](https://github.com/URFAVF3MBOY/quest2-steamos/releases/tag/v0.1).
 The **SteamOS overlay** contains the additional files installed on the root
 filesystem. Both parts are needed to reproduce the setup.
 
+The reference device also uses the [120 Hz SteamVR overlay](refresh/README.md).
+Build the base below, then install the additional overlay and set `panelhz`
+to `120`. Without it the base boots at 90 Hz.
+
 ## Review one feature
 
 Each branch link opens its diff. The headset changes start at upstream
 `cdda29c`. The audit builds on the PC USB shell, and the Wi-Fi test builds
-on the audit, so those links show only the additional work.
+on the audit. The 120 Hz branch builds on the previous integration (`5b6ba64`).
 
 | Branch | What it contributes |
 | --- | --- |
@@ -24,6 +28,7 @@ on the audit, so those links show only the additional work.
 | [feat/usb-shell](https://github.com/guysoft/quest2-steamos/compare/cdda29c...feat/usb-shell) | [PC command runner](usb-shell.md) |
 | [feat/privacy-audit](https://github.com/guysoft/quest2-steamos/compare/feat/usb-shell...feat/privacy-audit) | [Live isolation checks](privacy-audit.md) |
 | [test/isolated-wifi](https://github.com/guysoft/quest2-steamos/compare/feat/privacy-audit...test/isolated-wifi) | [Local-only access point and packet capture](wifi-lab.md) |
+| [feat/120hz-display](https://github.com/guysoft/quest2-steamos/compare/5b6ba64...feat/120hz-display) | [Panel switching, SteamVR pacing and verification](refresh/README.md) |
 
 ## Build the two artifacts
 
@@ -73,5 +78,5 @@ The tested image was 66,207,744 bytes. The reference build used Python
 
 ```text
 601dad6073f1070743c4aaeb52b7a39ecd462cbfe985813436d71e4f62b37d94  boot.img
-7ec82ed7502f8290fdd45a984781df943af98273de2081971c92f5edbc477812  overlay.tar
+ee493c568b22bf4d3594a9c61a7f4b62686fe133d3935dc98054065d8aad92a3  overlay.tar
 ```

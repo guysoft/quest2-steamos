@@ -1,0 +1,34 @@
+#!/bin/sh
+# Called by q2vrd only between SteamVR sessions, with no VR flips in flight.
+dir=/usr/local/lib/q2-hz
+stock=/usr/bin/q2vrtest
+log=/run/q2-hz.log
+switch() { timeout 8 python3 -B "$dir/q2hz.py" "$1" >> "$log" 2>&1; }
+
+[ "$(cat /var/lib/q2/panelhz 2>/dev/null)" = 120 ] || exec "$stock" "$@"
+: > "$log"
+if ! echo "8f799fff09400a73255541fd01d47b09fcec4e994d0de61af55634cb61c79747  $stock" |
+    sha256sum -c - >> "$log" || [ ! -s "$dir/libq2vrdisplay.so" ]; then
+    echo 'Missing layer or unsupported q2vrtest; keeping stock timing' >> "$log"
+    exec "$stock" "$@"
+fi
+
+# Keep the regenerated launcher's crash retry. Delay "stopped" until the
+# switch back finishes, or q2vrd drops a new start request during teardown.
+# Rename the layer instead of truncating a file Steam might still have mapped.
+session=/run/q2vrtest-120
+sed -e 's/^PREFHZ=.*/PREFHZ=120/' -e 's/^VRHZ=.*/VRHZ=120/' \
+    -e 's/PSCALE=${PSCALE:-65}/PSCALE=${PSCALE:-45}/' \
+    -e 's/^echo stopped > /echo stopping > /' \
+    -e 's/(panel 90 Hz)/(panel 120 Hz)/' \
+    -e '/^cp \/usr\/share\/q2vr\/libq2vrdisplay.so /c\
+cp /usr/local/lib/q2-hz/libq2vrdisplay.so /var/lib/q2/vr/layer.new \&\& mv -f /var/lib/q2/vr/layer.new /var/lib/q2/vr/libq2vrdisplay.so || exit 1' \
+    "$stock" > "$session" && sh -n "$session" && chmod 755 "$session" || exec "$stock" "$@"
+
+if ! switch 120; then
+    echo '120 Hz validation failed; reverting to 90 Hz' >> "$log"
+    switch 90 || echo 'Check scanout before retrying' >> "$log"
+    exec "$stock" "$@"
+fi
+trap 'switch 90; echo stopped > /tmp/q2vr/state' EXIT
+"$session" "$@"

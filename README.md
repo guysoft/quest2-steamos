@@ -2,7 +2,8 @@
 
 > **Fork: [tested headset integration and feature branches](headset/README.md).**
 > Use `headset/build.sh` for the v0.1-based development headset. It produces
-> both a boot image and a persistent SteamOS overlay. The standard upstream
+> both a boot image and a persistent SteamOS overlay. For our current setup,
+> also install the [120 Hz overlay](headset/refresh/README.md). The standard upstream
 > build described below is a different target.
 
 This project runs the Steam Frame's ARM version of SteamOS (Valve's 0.3.0 image) natively on a Meta Quest 2. It is not an emulator and not a streaming setup. The headset boots straight into SteamOS, starts SteamVR and opens Steam's VR interface. Head and controller tracking come from Meta's own tracking software, which is run from the headset's stock partitions.
