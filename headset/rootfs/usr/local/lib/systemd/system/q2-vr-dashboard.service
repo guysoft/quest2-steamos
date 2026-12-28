@@ -1,0 +1,23 @@
+[Unit]
+Description=Quest 2 SteamVR dashboard on Gamescope's GLX display
+After=q2-vr.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+User=steamos
+WorkingDirectory=/opt/steamvr/bin/vrwebhelper/linuxarm64
+# The default Xvfb :0 lacks a usable GLX visual. Gamescope starts two Xwayland
+# displays after SteamVR. Leave any working native helper alone.
+Environment=DISPLAY=:2 XDG_RUNTIME_DIR=/run/user/1000 HOME=/home/steamos
+Environment=LD_LIBRARY_PATH=/opt/q2gpu/lib:/opt/steamvr/bin/linuxarm64
+Environment=LIBGL_DRIVERS_PATH=/opt/q2gpu/lib/dri
+Environment=VK_ICD_FILENAMES=/opt/q2gpu/share/vulkan/icd.d/freedreno_icd.aarch64.json
+Environment=__EGL_VENDOR_LIBRARY_FILENAMES=/opt/q2gpu/share/glvnd/egl_vendor.d/50_mesa.json
+Environment=Q2VR_LAYER=1 Q2VR_HOSTIMPORT=1 Q2VR_EXTLINEAR=0 Q2VR_EXTTRACE=0
+ExecStart=/bin/sh -c 'until test -S /tmp/.X11-unix/X2 && pgrep -x vrdashboard >/dev/null && pgrep -x steam >/dev/null && test -e /dev/shm/q2ctl-go && ! pgrep -x vrwebhelper >/dev/null; do sleep 3; done; exec ./vrwebhelper.sh -lang=en_us -forceOnPaint=cpu'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
