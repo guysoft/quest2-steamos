@@ -1,0 +1,5 @@
+#!/bin/bash
+# Re-check the running headset over USB, including after Wi-Fi connects.
+set -eu
+cd "$(dirname "$0")"
+exec ./q2sh "echo $(gzip -c q2-check-tracking.sh | base64 -w0) | base64 -d | gzip -d | bash"
