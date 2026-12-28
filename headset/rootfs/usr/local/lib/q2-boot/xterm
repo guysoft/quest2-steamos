@@ -1,0 +1,49 @@
+#!/bin/bash
+# Only replace the stock boot banner. Preserve Ctrl+Alt+T and desktop mode.
+case "$*" in
+    *'Quest 2 / SteamOS desktop - type on the USB keyboard'*)
+        if [[ ! -e /var/lib/q2/noautostart && ! -e /etc/q2-nosteam ]] &&
+           ! grep -qw q2_vrauto=0 /proc/cmdline && mkdir /run/q2-boot-banner 2>/dev/null; then
+            /usr/bin/xterm -fullscreen -fa Monospace -fs 26 -bg '#091322' -fg '#e5f5ff' \
+                -title 'Starting SteamVR' -e /usr/local/lib/q2-boot/xterm --boot-status
+        fi
+        exec /usr/bin/xterm "$@" ;;
+    --boot-status) ;;
+    *) exec /usr/bin/xterm "$@" ;;
+esac
+
+trap 'printf "\033[0m\033[?25h"' EXIT
+printf '\033[2J\033[?25l'
+center() {
+    printf '\033[%d;1H\033[2K\033[%sm%*s%s\033[0m' "$((rows/2 + $1))" "$2" \
+        "$(((cols - ${#3}) / 2))" '' "$3"
+}
+start=$(cut -d. -f1 /proc/uptime)
+while read -r rows cols < <(stty size </dev/tty); do
+    now=$(cut -d. -f1 /proc/uptime)
+    elapsed=$((now - start))
+    state=$(cat /tmp/q2vr/state 2>/dev/null)
+    if [[ $state == running ]] && pgrep -x vrwebhelper >/dev/null &&
+       grep -qs InitialOverlayToAutoShow /var/log/q2/vrlogs/vrwebhelper_systemui.txt; then
+        break
+    elif (( elapsed >= 120 )); then
+        center 0 '1;33' 'SteamVR is taking longer than expected'
+        center 2 37 'Returning to the desktop'
+        sleep 4
+        break
+    elif [[ $state == running ]]; then
+        stage='Opening the Steam menu'
+    elif [[ $state == starting ]] || pgrep -x vrserver >/dev/null; then
+        stage='Starting SteamVR'
+    elif pgrep -x trackingservice >/dev/null; then
+        stage='Preparing the VR display'
+    else
+        stage='Starting headset tracking'
+    fi
+    center -3 '1;96' 'QUEST 2   /   SteamOS'
+    center 0 '1;97' "$stage"
+    center 2 96 "$(printf '%*s' "$((elapsed % 12))" '')====$(printf '%*s' "$((11 - elapsed % 12))" '')"
+    center 4 37 "Boot time: ${now}s"
+    center 6 37 'Wake both controllers'
+    sleep 1
+done
