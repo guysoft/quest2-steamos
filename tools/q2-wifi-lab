@@ -1,0 +1,95 @@
+#!/bin/bash
+# Run on the PC. Default is a read-only preflight; only "run" starts the AP.
+set -euo pipefail
+export LC_ALL=C Q2_WAIT=8 Q2_TIMEOUT=55
+cd "$(dirname "$0")"
+
+quest_script() {
+    # Keep the interactive USB command on one line, including loops and tests.
+    ./q2sh "echo $(base64 -w0) | base64 -d | bash -e"
+}
+
+audit() {
+    local report
+    report=$(./q2-audit) || { printf '%s\n' "$report" >&2; return 1; }
+    printf '%s\n' "$report" | grep -E '^boot=|^wlan0:|submission|telemetry@|/trackingservice |^Tracker isolated'
+    grep -q '/vendor.oculus.hardware.telemetry@1.0-service net:' <<<"$report" ||
+        { echo 'No live telemetry HAL in audit' >&2; return 1; }
+    grep -q '^Log submission is currently disabled' <<<"$report" ||
+        { echo 'Check SteamOS log submission settings' >&2; return 1; }
+}
+
+preflight() {
+    [[ $(nmcli -g WIFI-PROPERTIES.AP device show wlp2s0) == yes ]]
+    [[ -z $(ip -4 route show table all match 192.0.2.0/30 | grep -v '^default') ]] ||
+        { echo 'Lab interface or route already in use'; return 1; }
+    echo "PC: checking Ethernet and validating temporary AP and Quest profiles offline."
+    ./q2-wifi-ap check
+    quest_script <<'EOF'
+        test "$(nmcli -c no -g GENERAL.STATE dev show wlan0)" = "30 (disconnected)"
+        profiles=$(nmcli -t -f TYPE connection show)
+        if grep -qx 802-11-wireless <<<"$profiles"; then echo 'Saved Wi-Fi profile found'; exit 1; fi
+        test -z "$(ip -4 route show default)$(ip -6 route show default)"
+        command -v systemd-run ping nsenter >/dev/null
+        echo "Quest: disconnected, no saved Wi-Fi or default routes"
+EOF
+    ./q2sh "nmcli --offline connection add $(client_profile q2-probe) wifi-sec.psk dummy-password >/dev/null"
+    audit
+    namespace_checks
+}
+
+client_profile() {
+    printf '%s' "type wifi ifname wlan0 con-name $1 ssid $1 save no autoconnect no wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn ipv4.method manual ipv4.addresses 192.0.2.2/30 ipv4.never-default yes ipv6.method disabled"
+}
+
+namespace_checks() {
+    quest_script <<'EOF'
+    export LC_ALL=C
+    for name in tracking telemetryhal; do
+        pid=$(cat "/run/q2island/$name.pid") || exit 1
+        for addr in 192.0.2.1 2001:db8::1; do
+            result=$(nsenter -t "$pid" -n ip route get "$addr" 2>&1) && exit 1
+            echo "$name -> $addr: $result"
+            test "$result" = "RTNETLINK answers: Network is unreachable" || exit 1
+        done
+    done
+EOF
+}
+
+case ${1:-check} in
+    check|run)
+        preflight
+        echo 'Offline checks passed.'
+        if [[ ${1:-check} == run ]]; then
+            exec sudo-approve "$PWD/q2-wifi-ap" start
+        fi ;;
+    client)
+        # The PC helper passes a one-use lab key by pipe after capture starts.
+        read -r name key
+        [[ $name =~ ^q2-lab-[0-9a-f]{12}$ && $key =~ ^[0-9a-f]{40}$ ]]
+        audit
+        uuid=$(cat /proc/sys/kernel/random/uuid)
+        trap './q2sh "nmcli --wait 8 connection delete uuid $uuid" || echo "Check Quest cleanup timer" >&2' EXIT
+        # Schedule removal on the headset first, even if USB drops during the test.
+        quest_script <<EOF
+        test -z "\$(ip -4 route show default)\$(ip -6 route show default)"
+        test "\$(nmcli -c no -g GENERAL.STATE dev show wlan0)" = '30 (disconnected)'
+        systemd-run --quiet --collect --on-active=110s /usr/bin/nmcli connection delete uuid $uuid
+        nmcli connection add $(client_profile "$name") connection.uuid $uuid wifi-sec.psk $key
+        nmcli --wait 30 connection up uuid $uuid ifname wlan0
+        test -z "\$(ip -4 route show default)\$(ip -6 route show default)"
+        ip route get 192.0.2.1
+        ping -I wlan0 -c 2 -W 2 192.0.2.1
+EOF
+        audit
+        namespace_checks
+        echo 'Observing the connected headset for 30 seconds...'
+        sleep 30
+        ./q2sh 'test -z "$(ip -4 route show default)$(ip -6 route show default)" && ping -I wlan0 -c 1 -W 2 192.0.2.1'
+        audit
+        namespace_checks
+        ./q2sh "nmcli --wait 8 connection delete uuid $uuid"
+        trap - EXIT
+        audit ;;
+    *) echo 'Usage: q2-wifi-lab [check|run]' >&2; exit 2 ;;
+esac
