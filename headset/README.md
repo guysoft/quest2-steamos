@@ -1,6 +1,6 @@
 # Quest 2 development headset
 
-`integration/headset` combines the fifteen branches below. The reference device
+`integration/headset` combines the sixteen branches below. The reference device
 is an unlocked Quest 2 on v59, running SteamOS from internal storage on
 slot A. Its **boot image** is based on the upstream [v0.1 release](https://github.com/URFAVF3MBOY/quest2-steamos/releases/tag/v0.1).
 The **SteamOS overlay** contains the additional files installed on the root
@@ -11,7 +11,7 @@ Build the base below, then install the additional overlay and set `panelhz`
 to `120`. Without it the base boots at 90 Hz.
 
 The [OpenXR controller fix](controllers/README.md),
-[TempoVRWorkout dashboard tab](tempo/README.md) and
+[floor measurement](floor/README.md), [TempoVRWorkout dashboard tab](tempo/README.md) and
 [Wi-Fi snapshots](usb-shell.md#optional-wi-fi-snapshots) are separate
 installs. USB screenshots work directly from this checkout.
 
@@ -38,6 +38,7 @@ on the audit. The 120 Hz branch builds on the previous integration (`5b6ba64`).
 | [feat/tempo-launcher](https://github.com/guysoft/quest2-steamos/compare/a5df267...feat/tempo-launcher) | [Offline SteamVR game launcher and timing measurements](tempo/README.md) |
 | [feat/wifi-panelshot](https://github.com/guysoft/quest2-steamos/compare/a5df267...feat/wifi-panelshot) | [USB pairing and snapshot-only SSH](usb-shell.md#optional-wi-fi-snapshots) |
 | [fix/openxr-controller-position](https://github.com/guysoft/quest2-steamos/compare/4e532d5...fix/openxr-controller-position) | [Positional tracking for OpenXR hands on v0.1](controllers/README.md) |
+| [feat/floor-calibration](https://github.com/guysoft/quest2-steamos/compare/09afe83...feat/floor-calibration) | [Dashboard Floor tab and driver offsets](floor/README.md) |
 
 ## Build the two artifacts
 
