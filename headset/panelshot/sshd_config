@@ -1,0 +1,16 @@
+# Dedicated v0.1 snapshot endpoint. Never use the system authorized_keys.
+Port 2222
+AddressFamily inet
+HostKey /var/lib/q2/panelshot/host
+PidFile /run/q2-panelshot.pid
+AuthorizedKeysFile /var/lib/q2/panelshot/authorized_keys
+UsePAM yes
+AllowUsers root
+PermitRootLogin forced-commands-only
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+DisableForwarding yes
+PermitTTY no
+PermitUserRC no
+ForceCommand /usr/bin/python3 -I /var/lib/q2/panelshot/q2panelshot.py --serve

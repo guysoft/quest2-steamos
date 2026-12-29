@@ -3,6 +3,7 @@ import zlib
 
 import pytest
 
+import q2panelshot
 from q2panelshot import stereo_png
 
 
@@ -19,3 +20,12 @@ def test_stereo_order_and_padding():
 def test_incomplete_frame():
     with pytest.raises(ValueError):
         stereo_png(2, 4, 8, bytes(31))
+
+
+def test_transfer_integrity(monkeypatch):
+    frame = 2, 4, 8, bytes(range(32))
+    monkeypatch.setattr(q2panelshot, "snapshot", lambda: frame)
+    payload = q2panelshot.frame_bytes()
+    assert q2panelshot.decode(payload) == stereo_png(*frame)
+    with pytest.raises(zlib.error):
+        q2panelshot.decode(payload[:-1])
