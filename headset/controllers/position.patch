@@ -1,9 +1,29 @@
 --- driver_q2hmd.cpp
 +++ driver_q2hmd.cpp
-@@ -556 +556,5 @@
+@@ -465,2 +465,2 @@
+-		id = unObjectId;
+-		PropertyContainerHandle_t c = cont = g_props->TrackedDeviceToPropertyContainer(id);
++		src = -1; // force the first pose to report its source on every activation
++		PropertyContainerHandle_t c = cont = g_props->TrackedDeviceToPropertyContainer(unObjectId);
+@@ -535 +535,3 @@
+-		    prof && *prof ? prof : "{oculus}/input/touch_profile.json", rm, id, nc);
++		    prof && *prof ? prof : "{oculus}/input/touch_profile.json", rm, unObjectId, nc);
++		// Publish only after the default drift flag and input handles are ready.
++		__atomic_store_n(&id, unObjectId, __ATOMIC_RELEASE);
+@@ -538 +540 @@
+-	void Deactivate() override { id = k_unTrackedDeviceIndexInvalid; }
++	void Deactivate() override { __atomic_store_n(&id, k_unTrackedDeviceIndexInvalid, __ATOMIC_RELEASE); }
+@@ -546 +548,2 @@
+-		if (id == k_unTrackedDeviceIndexInvalid) return;
++		uint32_t device = __atomic_load_n(&id, __ATOMIC_ACQUIRE);
++		if (device == k_unTrackedDeviceIndexInvalid) return;
+@@ -556 +559,5 @@
 -		    nsrc == 1 ? "the Touch controller" : nsrc == 2 ? "the mouse pointer" : "not tracking"); src = nsrc; }
 +		    nsrc == 1 ? "the Touch controller" : nsrc == 2 ? "the mouse pointer" : "not tracking"); src = nsrc;
 +			// Backport desk-404: SteamVR's OpenXR client checks the device property
 +			// as well as the per-pose flag before reporting a valid hand position.
 +			if (cont) setVal<bool>(cont, Prop_WillDriftInYaw_Bool, !meta, k_unBoolPropertyTag);
 +		}
+@@ -705 +712 @@
+-		g_host->TrackedDevicePoseUpdated(id, p, sizeof p);
++		g_host->TrackedDevicePoseUpdated(device, p, sizeof p);
