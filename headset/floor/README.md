@@ -2,8 +2,7 @@
 
 Steam Frame sets the floor from its **Playspace** menu in the VR dashboard.
 The menu also exists in this headset's dashboard, but it cannot save a
-height without a room boundary: SteamVR logs `Failed to committed chaperone
-working copy`, and with a temporary boundary it moved a 1.6 m headset to
+height without a room boundary. With a temporary boundary it moved a 1.6 m headset to
 3.2 m. `q2hmd` has no chaperone universe, so the menu's own calibration is
 unusable here.
 
@@ -20,14 +19,17 @@ for any player who measures once per session.
 
 ## Use
 
-1. Start SteamVR. Open the VR dashboard and select the **Floor** tab, or
-   press `Menu` on the left controller and pick it from the tab bar.
-2. Put one controller on the floor, press **Measure**, and hold it still
-   for six seconds. The panel does not accept a controller that moves more
-   than 2 cm.
-3. Stand up and check the proposed eye height, then press **Apply**.
-   **Eye −2 cm** and **Eye +2 cm** trim the result; **Reset** returns to
-   the uncalibrated 1.6 m.
+1. Press right Oculus, select **Floor** (down arrow), then **Measure**.
+2. Release the trigger and look down. Touch the floor with either or both
+   controllers. The blue grid follows the lowest point and stays there
+   when you lift your hands. There is no countdown.
+3. Press either trigger to save. No need to aim at a button. Leaving the
+   tab before confirming cancels the measurement. **Eye −2 cm** and
+   **Eye +2 cm** trim the result; **Reset** removes the correction.
+
+The grid is a height guide, not a room boundary. The tab samples both
+controller models at about 50 Hz, requiring two consecutive readings to
+reject isolated dips. Only the preview moves until you confirm.
 
 The value is stored as millimetres for the current tracking session.
 A new session has a new origin, so measure again after a reboot.
@@ -47,13 +49,13 @@ Transfer the tarball, then as root with SteamVR stopped:
 
 ```sh
 tar -xpf floor.tar -C /
-ln -s ../q2-floor.service /usr/local/lib/systemd/system/multi-user.target.wants/q2-floor.service
 systemctl daemon-reload
 systemctl reboot
 ```
 
-The service is enabled by that symlink, like the dashboard and Tempo
-services. To revert, remove the symlink and the drop-in, then reboot.
+The tarball includes the service enablement symlink. To revert to the
+controller-only fix, disable `q2-floor` and reinstall the controller
+archive built without `--floor`, then reboot.
 
 ## Check
 
@@ -71,7 +73,7 @@ thread. It recomputes `q2metapose`'s head and controller records with the
 same translation, so hands and head stay together.
 
 On the reference headset a temporary setup fed known poses and clicked the
-panel through the OpenXR overlay API. Measure reported a 216 mm floor for
+panel through the OpenVR overlay API. Measure reported a 216 mm floor for
 a controller 0.26 m above the tracking origin (0.216 m after the model's
 lowest vertex), and the headset moved from 1.60 m to 1.384 m in SteamVR.
 After a SteamVR restart the same 216 mm was applied again. Reset restored
