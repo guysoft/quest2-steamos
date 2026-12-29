@@ -49,8 +49,9 @@ installation paths. Back up any previous installation first.
   the same external Vulkan image layout. Mismatched images showed static.
 - `scale.c` changes only this game's recommended OpenXR eye size.
   The desktop multiplier otherwise produces 2160×2310 per eye. The
-  default `TEMPO_PERCENT=28` yields 604×646 per eye. The 320×180 X11
-  mirror is separate. `taskset` keeps the game on CPUs 4–5 and leaves
+  default `TEMPO_PERCENT=28` yields 604×646 per eye. The requested
+  320×180 X11 window is separate; the game may resize it after XR
+  initialization. `taskset` keeps the game on CPUs 4–5 and leaves
   CPUs 6–7 for the compositor. `override.cfg` disables synthesis,
   depth submission, foveation and MSAA.
 
@@ -63,16 +64,21 @@ The p95 column uses Godot process intervals after the first five seconds.
 
 | Eye size | Setup | Stereo submissions/s | p95 interval |
 | --- | --- | ---: | ---: |
-| 604×646 | Original mirror | 104.0 | 16.85 ms |
-| 604×646 | 320×180 mirror | 113.6 | 13.15 ms |
-| 604×646 | Small mirror, CPUs 4–5 | 118.1 | 9.94 ms |
-| 561×600 | Small mirror, CPUs 4–5 | 118.7 | 10.13 ms |
-| 604×646 | Small mirror, synthesis + depth, default CPUs | 75.4 | 18.78 ms |
+| 604×646 | Default window | 104.0 | 16.85 ms |
+| 604×646 | `--windowed --resolution 320x180` | 113.6 | 13.15 ms |
+| 604×646 | Windowed, CPUs 4–5 | 118.1 | 9.94 ms |
+| 561×600 | Windowed, CPUs 4–5 | 118.7 | 10.13 ms |
+| 604×646 | Windowed, synthesis + depth, default CPUs | 75.4 | 18.78 ms |
 
 At 604×646 on CPUs 4–5 the compositor reported 120.1, 120.0 and 120.0
 flips/s in consecutive ten-second windows. Some game frames were still
 repeated or missed. These are short unattended measurements, not a
 controller latency test or a comparison with stock Quest OS.
+With the installed affinity, 1.83% of sampled process intervals exceeded
+12.5 ms after warm-up, down from 14.07% with the default window and CPU
+placement. The SteamVR dashboard by itself can still fall below 120
+flips/s. Reducing the compositor to 40% did not resolve that, so the
+reference setup keeps the sharper 45% setting.
 
 ## Verify or revert
 
