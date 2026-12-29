@@ -10,6 +10,12 @@ the [v0.1 headset](../README.md). Each hand updates its own property on
 source changes. Meta tracking with or without button data clears the flag;
 falling back to buttons, a mouse or no tracking sets it again.
 
+Activation must finish before the 500 Hz pose thread sees the controller ID.
+Otherwise a hand already tracked at startup can publish its first position
+before activation sets the default rotation-only flag. With no subsequent
+source change, that hand stays at the OpenXR origin. The driver publishes
+the ID with release/acquire ordering and resets the cached source on activation.
+
 ## Build and install
 
 From the repository root with Bash, clang, lld, GNU patch and tar:
