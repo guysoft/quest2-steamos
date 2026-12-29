@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=TempoVRWorkout
+Exec=/home/steamos/Games/TempoVRWorkout/play
+Icon=/home/steamos/Games/TempoVRWorkout/icon.png
+Categories=Game;
+Terminal=false
