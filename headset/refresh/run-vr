@@ -31,4 +31,10 @@ if ! switch 120; then
     exec "$stock" "$@"
 fi
 trap 'switch 90; echo stopped > /tmp/q2vr/state' EXIT
+# Keep the dashboard light. SteamVR's app scale counts pixels, so 4x
+# restores both dimensions when the driver recommendation is halved.
+if [ -z "$Q2VR_RT" ] && [ ! -e /var/lib/q2/vrscale ]; then
+    export Q2VR_RT=720
+    sed -i 's/SSCALE=${SSCALE:-1.0}/SSCALE=${SSCALE:-4.0}/' "$session" || exit 1
+fi
 "$session" "$@"

@@ -1,6 +1,6 @@
 # Quest 2 development headset
 
-`integration/headset` combines the seventeen branches below. The reference device
+`integration/headset` combines the eighteen branches below. The reference device
 is an unlocked Quest 2 on v59, running SteamOS from internal storage on
 slot A. Its **boot image** is based on the upstream [v0.1 release](https://github.com/URFAVF3MBOY/quest2-steamos/releases/tag/v0.1).
 The **SteamOS overlay** contains the additional files installed on the root
@@ -40,6 +40,7 @@ on the audit. The 120 Hz branch builds on the previous integration (`5b6ba64`).
 | [fix/openxr-controller-position](https://github.com/guysoft/quest2-steamos/compare/4e532d5...fix/openxr-controller-position) | [Positional tracking for OpenXR hands on v0.1](controllers/README.md) |
 | [feat/floor-calibration](https://github.com/guysoft/quest2-steamos/compare/09afe83...feat/floor-calibration) | [Dashboard Floor tab and driver offsets](floor/README.md) |
 | [fix/gpu-submit-allocation](https://github.com/guysoft/quest2-steamos/compare/0e263aa...fix/gpu-submit-allocation) | [Use upstream's fragmentation-tolerant GPU submit allocation](gpu-submit/README.md) |
+| [perf/dashboard-pacing](https://github.com/guysoft/quest2-steamos/compare/46b920f...perf/dashboard-pacing) | [Reduce dashboard GPU time at 120 Hz while preserving app resolution](refresh/README.md) |
 
 ## Build the two artifacts
 
