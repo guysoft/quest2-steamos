@@ -30,7 +30,28 @@ started=0
 while IFS= read -r -t "${Q2_TIMEOUT:-30}" line <&3; do
     line=${line%$'\r'}
     case "$line" in
-        "${tag}begin") started=1 ;;
+        "${tag}begin")
+            started=1
+            # Bash reads the tty byte by byte. Use buffered reads for bulk
+            # line-oriented transfers such as base64 panel captures.
+            if [[ ${Q2_BULK:-0} == 1 ]]; then
+                exec python3 -c '
+import signal, sys
+end = sys.argv[1].encode() + b"end:"
+timeout = int(sys.argv[2])
+while True:
+    signal.alarm(timeout)
+    line = sys.stdin.buffer.readline()
+    signal.alarm(0)
+    if not line:
+        sys.exit("Quest disconnected during transfer")
+    line = line.rstrip(b"\r\n")
+    if line.startswith(end) and line[len(end):].isdigit():
+        sys.exit(int(line[len(end):]))
+    sys.stdout.buffer.write(line + b"\n")
+' "$tag" "${Q2_TIMEOUT:-30}" <&3
+            fi
+            ;;
         "${tag}end:"[0-9]*) exit "${line##*:}" ;;
         *) if (( started )); then printf '%s\n' "$line"; fi ;;
     esac
