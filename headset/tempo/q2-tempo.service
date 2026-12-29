@@ -1,0 +1,20 @@
+[Unit]
+Description=TempoVRWorkout SteamVR dashboard tab
+After=q2-vr.service
+StartLimitIntervalSec=0
+
+[Service]
+User=steamos
+WorkingDirectory=/home/steamos/Games/TempoVRWorkout
+Environment=HOME=/home/steamos DISPLAY=:2 XDG_RUNTIME_DIR=/run/user/1000
+Environment=LD_LIBRARY_PATH=/opt/steamvr/bin/linuxarm64:/opt/q2gpu/lib
+Environment=Q2VR_LAYER=1 Q2VR_EXTLINEAR=1 Q2VR_HOSTIMPORT=1 Q2VR_EXTTRACE=0
+Environment=VK_ICD_FILENAMES=/opt/q2gpu/share/vulkan/icd.d/freedreno_icd.aarch64.json
+ExecStartPre=/bin/sh -c 'until test -s /tmp/q2vr/pid && pgrep -x vrdashboard >/dev/null && test -S /tmp/.X11-unix/X2; do sleep 3; done'
+ExecStart=/usr/bin/python3 -B menu.py
+TimeoutStartSec=infinity
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

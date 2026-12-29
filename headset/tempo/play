@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export HOME=/home/steamos XDG_RUNTIME_DIR=/run/user/1000 DISPLAY=:2 LANG=C.UTF-8
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+export LC_ALL=C
+exec 9>"$XDG_RUNTIME_DIR/tempo.lock"
+flock -n 9 || exit 0
+# The boot audio fallback can reset this to 70%. Respect an existing mute.
+pactl set-sink-volume @DEFAULT_SINK@ 3%
+export XR_RUNTIME_JSON=/opt/steamvr/steamxr_linuxarm64.json
+export VK_ICD_FILENAMES=/opt/q2gpu/share/vulkan/icd.d/freedreno_icd.aarch64.json
+export LD_LIBRARY_PATH=/opt/steamvr/bin/linuxarm64:/opt/q2gpu/lib
+export LIBGL_DRIVERS_PATH=/opt/q2gpu/lib/dri
+export Q2VR_LAYER=1 Q2VR_HOSTIMPORT=1 Q2VR_EXTLINEAR=1 Q2VR_EXTTRACE=0
+export DISABLE_VULKAN_FDM_INJECTION_LAYER=1
+export XR_API_LAYER_PATH="$PWD/layers" XR_ENABLE_API_LAYERS=XR_APILAYER_LOCAL_tempo_scale
+export TEMPO_PERCENT=${TEMPO_PERCENT:-28}
+export MESA_SHADER_CACHE_DIR="$PWD/cache"
+mkdir -p cache
+# Keep the game on the two big cores outside vrcompositor's 6-7 pair.
+exec taskset -c 4,5 stdbuf -oL ./TempoVR --display-driver x11 --xr-mode on --windowed \
+    --resolution 320x180 --print-fps >play.log 2>&1
