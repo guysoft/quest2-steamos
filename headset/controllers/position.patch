@@ -1,0 +1,9 @@
+--- driver_q2hmd.cpp
++++ driver_q2hmd.cpp
+@@ -556 +556,5 @@
+-		    nsrc == 1 ? "the Touch controller" : nsrc == 2 ? "the mouse pointer" : "not tracking"); src = nsrc; }
++		    nsrc == 1 ? "the Touch controller" : nsrc == 2 ? "the mouse pointer" : "not tracking"); src = nsrc;
++			// Backport desk-404: SteamVR's OpenXR client checks the device property
++			// as well as the per-pose flag before reporting a valid hand position.
++			if (cont) setVal<bool>(cont, Prop_WillDriftInYaw_Bool, !meta, k_unBoolPropertyTag);
++		}
