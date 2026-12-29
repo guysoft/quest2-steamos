@@ -19,6 +19,20 @@ At 120 Hz the default compositor scale is 45% (864 x 1648, upscaled to
 explicit `/var/lib/q2/panelscale` still wins. For example, set it to `65`
 to compare at the original resolution. The default in 90 Hz mode is 65%.
 
+At 120 Hz the launcher also halves the driver's recommended width from
+1440 to 720 for dashboard rendering. SteamVR's app supersampling uses pixel
+area, so the launcher sets it to 4.0 to preserve the 1440 x 1540 app target.
+An existing `/var/lib/q2/vrscale` or explicit `Q2VR_RT` bypasses the pair.
+To compare with the previous defaults, create `vrscale` containing `1.0`
+if absent and reboot. Move it aside and reboot to re-enable the pair.
+
+With the dashboard open on a stationary Quest 2, the original target gave
+about 96 flips/s and 960 wide gave 101–103. At 720 wide, eight 128-frame
+samples over two boots showed four dropped frames in total, with 119.4–120.0
+flips/s in the corresponding ten-second windows. Check text clarity and
+motion while wearing the headset. Tempo Expert still submitted 604 x 646
+per eye at 28% (114.1 and 117.7 FPS in two 45-second runs).
+
 ## Build and install
 
 From the checkout root with Bash, clang, lld, GNU patch, tar and Vulkan
