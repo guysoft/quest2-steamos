@@ -1,0 +1,32 @@
+--- driver.cpp
++++ driver.cpp
+@@ -172,0 +173,22 @@
++// The first Meta pose has arbitrary height. Poll the dashboard's calibration
++// on RunFrame, never do filesystem I/O on the 500 Hz pose thread.
++static int floor_mm;
++static void poll_floor()
++{
++	int pid = 0, mm = 0;
++	char path[128], buf[16];
++	int fd = open("/run/q2island/tracking.pid", 0);
++	if (fd >= 0) {
++		long n = read(fd, buf, sizeof buf);
++		close(fd);
++		if (n > 0 && n <= 8)
++			for (long i = 0; i < n && buf[i] >= '0' && buf[i] <= '9'; ++i) pid = pid * 10 + buf[i] - '0';
++	}
++	const char *dir = getenv("XDG_RUNTIME_DIR");
++	if (pid && dir && snprintf(path, sizeof path, "%s/q2-floor-%d", dir, pid) < (int)sizeof path) {
++		fd = open(path, 0);
++		if (fd >= 0) { if (read(fd, &mm, sizeof mm) != sizeof mm) mm = 0; close(fd); }
++	}
++	__atomic_store_n(&floor_mm, mm >= -2500 && mm <= 2500 ? mm : 0, __ATOMIC_RELAXED);
++}
++
+@@ -213,0 +236,4 @@
++					// The same raw-space translation for all three poses in this sample.
++					double floor = __atomic_load_n(&floor_mm, __ATOMIC_RELAXED) * 0.001;
++					mp[1] -= floor;
++					for (int h = 0; h < 2; ++h) if (cm[h] == 0x4c54434d) cv[h][6] -= floor;
+@@ -880,0 +907 @@
++		if (frames % 30 == 1) poll_floor();
