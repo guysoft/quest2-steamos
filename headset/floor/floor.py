@@ -5,7 +5,6 @@ from functools import cache
 import math
 import os
 from pathlib import Path
-from statistics import median
 import struct
 import time
 
@@ -34,9 +33,9 @@ def bottom(y, rotation, points):
 def sample(data, now):
     if len(data) != 512 or data[96:100] != b"META":
         raise ValueError("Waiting for headset tracking")
-    head = struct.unpack_from("<d", data, 80)[0]
+    hx, head, hz = struct.unpack_from("<3d", data, 72)
     stamp = struct.unpack_from("<d", data, 104)[0]
-    if not -0.01 <= now - stamp < 0.1 or not math.isfinite(head):
+    if not -0.01 <= now - stamp < 0.1 or not all(map(math.isfinite, (hx, head, hz))):
         raise ValueError("Waiting for fresh tracking")
     hands = {}
     for hand, start in (("left", 256), ("right", 384)):
@@ -45,32 +44,67 @@ def sample(data, now):
         t, w, x, y, z, px, py, pz = struct.unpack_from("<8d", data, start+8)
         if abs(t-stamp) < .01 and .98 < w*w+x*x+y*y+z*z < 1.02 and math.isfinite(py):
             hands[hand] = py, (w, x, y, z)
-    return head, hands
+    return head, hands, (hx, hz)
 
 
-def read_pose():
-    with POSE.open("rb", buffering=0) as stream:
+def snapshot(path, size):
+    with path.open("rb", buffering=0) as stream:
         for _ in range(10):
-            data = os.pread(stream.fileno(), 512, 0)
-            if data and not data[0] & 1 and data[:4] == os.pread(stream.fileno(), 4, 0):
-                return sample(data, time.monotonic())
+            data = os.pread(stream.fileno(), size, 0)
+            if len(data) == size and not data[0] & 1 and data[:4] == os.pread(stream.fileno(), 4, 0):
+                return data
     raise ValueError("Tracking busy - try again")
 
 
-def measure(frames):
-    values = []
-    for hand in ("left", "right"):
-        if not all(hand in hands for _, hands in frames):
-            continue
-        heights = [bottom(*hands[hand], vertices(hand)) for _, hands in frames]
-        if max(heights) - min(heights) <= .02:
-            values.append(median(heights))
-    if not values:
-        raise ValueError("Hold a tracked controller still on the floor")
-    floor = min(values)
-    if not .25 < frames[-1][0] - floor < 2.6:
-        raise ValueError("Keep your head above the controller")
-    return round(1000 * floor)
+class Sweep:
+    def __init__(self):
+        self.low = None
+        self.last = {}
+        self.armed = set()
+        self.counters = {}
+
+    def update(self, head, hands):
+        # Require two consecutive samples per hand to reject single-frame dips.
+        current = {}
+        for hand, pose in hands.items():
+            mm = round(1000 * bottom(*pose, vertices(hand)))
+            if abs(mm) > 2500 or not .15 < head - mm/1000 < 2.6:
+                continue
+            current[hand] = mm
+            if hand in self.last:
+                candidate = max(mm, self.last[hand])
+                if self.low is None or candidate < self.low:
+                    self.low = candidate
+        self.last = current
+
+    def pressed(self, data):
+        # q2ctl: two 16-double slots. Ignore the click that opened Measure.
+        pressed = False
+        for start in (8, 136):
+            counter, trigger = struct.unpack_from("<d56xd", data, start)
+            if counter <= 0 or self.counters.get(start) == counter:
+                continue
+            self.counters[start] = counter
+            if trigger < .2:
+                self.armed.add(start)
+            elif trigger > .7 and start in self.armed:
+                self.armed.remove(start)
+                pressed = True
+        return pressed
+
+
+def grid_pixels():
+    # 8 m square, half-metre cells. Transparent between bright blue lines.
+    clear = bytes(4)
+    blue = bytes((0, 154, 255, 255))
+    row = (blue*2 + clear*60 + blue*2)*16
+    edge = blue*1024
+    return (edge*2 + row*60 + edge*2)*16
+
+
+def grid_pose(low, saved, x, z):
+    # Rotate the overlay -90 degrees about X so its front faces up.
+    return (c.c_float*12)(1, 0, 0, x, 0, 0, 1, (low-saved)/1000, 0, -1, 0, z)
 
 
 def setting():
@@ -118,10 +152,15 @@ def render(icon, message="", primary="", height=""):
     else:
         label(512, 70, "Floor height", 52, mint)
         label(512, 128, message, 35)
-        for i, text in enumerate((primary, "Eye −2 cm", "Eye +2 cm", "Reset")):
-            box(i*256+8, 185, 240, 142, mint if not i else (.14, .24, .38))
-            label(i*256+128, 268, text, 36, dark if not i else (1, 1, 1))
-        label(512, 394, "Measure: rest one controller on the floor.", 35)
+        if primary:
+            for i, text in enumerate((primary, "Eye −2 cm", "Eye +2 cm", "Reset")):
+                box(i*256+8, 185, 240, 142, mint if not i else (.14, .24, .38))
+                label(i*256+128, 268, text, 36, dark if not i else (1, 1, 1))
+            label(512, 394, "Measure with either controller or both.", 35)
+        else:
+            label(512, 233, "Touch the floor, then lift your hands.", 40)
+            label(512, 305, "Press either trigger to set the floor.", 41, mint)
+            label(512, 394, "Leave this tab to cancel.", 32)
         label(512, 462, height, 34, mint)
     # Cairo stores opaque BGRA on arm64; OpenVR expects RGBA.
     pixels = bytearray(surface.get_data())
@@ -151,70 +190,94 @@ def dashboard(vr):
     poll = fn(48, c.c_bool, handle, c.c_void_p, c.c_uint)
     check(create(b"q2.floor", b"Floor", c.byref(panel), c.byref(icon)))
     check(image(icon, *render(True), 4))
-    check(fn(11, c.c_int, handle, c.c_int, c.c_bool)(panel, 65536, True))
+    grid = handle()
+    check(fn(1, c.c_int, c.c_char_p, c.c_char_p, c.POINTER(handle))(
+        b"q2.floor.grid", b"Floor grid", c.byref(grid)))
+    check(fn(11, c.c_int, handle, c.c_int, c.c_bool)(grid, 32768, True))
+    check(fn(22, c.c_int, handle, c.c_float)(grid, 8))
+    check(image(grid, grid_pixels(), 1024, 1024, 4))
+    transform = fn(33, c.c_int, handle, c.c_int, c.c_void_p)
+    show = fn(43, c.c_int, handle)
+    hide = fn(44, c.c_int, handle)
+    active = fn(69, c.c_bool, handle)
     check(fn(50, c.c_int, handle, c.c_int)(panel, 1))
     check(fn(52, c.c_int, handle, c.c_void_p)(panel, (c.c_float*2)(WIDTH, HEIGHT)))
     path = setting()
     mm = struct.unpack("<i", path.read_bytes())[0] if path.exists() else 0
-    message = "Measure, then confirm with Apply"
-    pending = deadline = previous = None
+    message = "Measure, then press either trigger to save"
+    sweep = previous = None
+    next_panel = ignore_until = 0
+    height = ""
     event = c.create_string_buffer(60)
     print("Floor tab ready", flush=True)
     while Path("/tmp/q2vr/pid").exists():
-        shown = visible(panel)
-        if not shown and (deadline or pending is not None):
-            pending = deadline = None
+        shown = visible(panel) and active(panel)
+        if not shown and sweep:
+            check(hide(grid))
+            sweep = None
             message = "Measurement cancelled"
+        now = time.monotonic()
         try:
             while poll(panel, event, len(event)):
                 kind, = struct.unpack_from("<I", event)
                 if kind == 700:
                     return
-                if kind != 301 or not shown:
+                if kind != 301 or not shown or sweep or now < ignore_until:
                     continue
                 x, y, button = struct.unpack_from("<ffI", event, 12)
                 if button != 1 or not (0 <= x < WIDTH and 185 <= y <= 327):
                     continue
                 index = int(x // 256)
-                if deadline:
-                    deadline = None
-                    message = "Measurement cancelled"
-                elif index == 0 and pending is None:
-                    deadline = time.monotonic() + 6
-                else:
-                    if setting() != path:
-                        return
-                    value = (pending, mm + 20, mm - 20, 0)[index]
-                    save(path, value)
-                    mm, pending = value, None
-                    message = "Floor updated" if index != 3 else "Back to initial height"
-            if deadline:
-                remaining = math.ceil(deadline - time.monotonic())
-                message = f"Hold still on floor: {remaining} s"
-                if remaining <= 0:
-                    deadline = None
-                    frames = []
-                    for _ in range(11):
-                        frames.append(read_pose())
-                        time.sleep(.05)
-                    pending = measure(frames)
-                    message = "Stand upright and check eye height"
-            if shown or previous is None:
                 if setting() != path:
                     return
-                head, _ = read_pose()
-                offset = mm if pending is None else pending
-                height = f'{"Current" if pending is None else "Proposed"} eye height: {head-offset/1000:.2f} m'
+                if index == 0:
+                    sweep = Sweep()
+                    center = None
+                    level = None
+                    print("Floor sweep started", flush=True)
+                else:
+                    value = (mm, mm + 20, mm - 20, 0)[index]
+                    save(path, value)
+                    mm = value
+                    message = "Floor updated" if index != 3 else "Back to initial height"
+                next_panel = 0
+            if shown and (sweep or now >= next_panel):
+                if setting() != path:
+                    return
+                data = snapshot(POSE, 512)
+                head, hands, position = sample(data, time.monotonic())
+                if sweep:
+                    sweep.update(head, hands)
+                    if center is None:
+                        center = position
+                    target = mm if sweep.low is None else sweep.low
+                    if target != level:
+                        check(transform(grid, 1, grid_pose(target, mm, *center)))
+                        if level is None:
+                            check(show(grid))
+                        level = target
+                    message = "Blue grid holds the lowest point" if sweep.low is not None else "Lower a tracked controller"
+                    if sweep.pressed(snapshot(Path("/dev/shm/q2ctl"), 264)) and sweep.low is not None:
+                        save(path, sweep.low)
+                        mm = sweep.low
+                        check(hide(grid))
+                        sweep = None
+                        ignore_until = now + .4
+                        message = "Floor set"
+                        next_panel = 0
+                if now >= next_panel:
+                    offset = sweep.low if sweep else mm
+                    height = "" if offset is None else f'{"Proposed" if sweep else "Current"} eye height: {head-offset/1000:.2f} m'
+                    next_panel = now + .5
         except (ValueError, OSError) as exc:
             message = str(exc) if isinstance(exc, ValueError) else "Tracking or calibration unavailable"
             height = ""
-            deadline = pending = None
-        primary = "Cancel" if deadline else "Apply" if pending is not None else "Measure"
+        primary = "" if sweep else "Measure"
         state = (message, primary, height)
-        if state != previous:
+        if (shown or previous is None) and state != previous:
             check(image(panel, *render(False, *state), 4))
             previous = state
-        time.sleep(.15 if shown else .3)
+        time.sleep(.02 if sweep else .1 if shown else .3)
 
 
 if __name__ == "__main__":
