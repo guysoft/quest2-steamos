@@ -1,0 +1,24 @@
+#!/bin/bash
+# Provision a single PC public key and pin the headset host key over USB.
+set -euo pipefail
+cd "$(dirname "$0")"
+dest=/var/lib/q2/panelshot
+units=/usr/local/lib/systemd/system
+known=$HOME/.config/q2panelshot/known_hosts
+test ! -e "$known" || { echo "Already paired: $known" >&2; exit 1; }
+read -r type key _ < "$HOME/.ssh/id_ed25519.pub"
+[[ $type == ssh-ed25519 && $key =~ ^[A-Za-z0-9+/=]+$ ]]
+./q2sh "set -e; test ! -e $units/q2-panelshot.service; mkdir -m700 $dest; cd $dest; ssh-keygen -q -t ed25519 -N '' -f host; echo 'restrict,command=\"/usr/bin/python3 -I $dest/q2panelshot.py --serve\" $type $key' > authorized_keys"
+for file in q2panelshot.py ../headset/panelshot/{sshd_config,q2-panelshot.service}; do
+    name=${file##*/}
+    while read -r chunk; do
+        ./q2sh "echo '$chunk' | base64 -d >>$dest/$name"
+    done < <(base64 -w 2048 "$file")
+    hash=$(sha256sum < "$file" | cut -d' ' -f1)
+    ./q2sh "cd $dest && echo '$hash  $name' | sha256sum -c -"
+done
+host=$(./q2sh "cut -d' ' -f1,2 $dest/host.pub" | tr -d '\r')
+[[ $host =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]]
+mkdir -p "$(dirname "$known")"
+printf 'q2panelshot %s\n' "$host" > "$known"
+./q2sh "set -e; cd $dest; /usr/bin/sshd -t -f $dest/sshd_config; install -m644 q2-panelshot.service $units/; ln -s ../q2-panelshot.service $units/multi-user.target.wants/q2-panelshot.service; systemctl daemon-reload; systemctl start q2-panelshot"

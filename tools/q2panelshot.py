@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pull the Quest 2's current stereo scanout through q2sh, without SSH."""
+"""Pull the Quest 2's current stereo scanout via USB or snapshot-only SSH."""
 
 import base64
 import binascii
@@ -9,6 +9,7 @@ import mmap
 import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import zlib
 
@@ -55,15 +56,36 @@ def stereo_png(w, h, pitch, pixels):
             + chunk(b"IDAT", zlib.compress(raw, 2)) + chunk(b"IEND", b""))
 
 
-def pull():
-    import subprocess
+def frame_bytes():
+    w, h, pitch, data = snapshot()
+    return zlib.compress(struct.pack('<III', w, h, pitch) + data, 1)
 
+
+def decode(frame):
+    data = zlib.decompress(frame)
+    w, h, pitch = struct.unpack_from("<III", data)
+    return stereo_png(w, h, pitch, data[12:])
+
+
+def wifi():
+    known = Path.home() / ".config/q2panelshot/known_hosts"
+    cmd = ["ssh", "-T", "-p", "2222", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+           "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known}",
+           "-o", "HostKeyAlias=q2panelshot", "-o", "IdentitiesOnly=yes",
+           "-i", str(Path.home() / ".ssh/id_ed25519"),
+           "root@" + os.environ.get("Q2_HOST", "frame.local"), "snapshot"]
+    try:
+        return decode(subprocess.check_output(cmd, timeout=20))
+    except (subprocess.SubprocessError, zlib.error) as exc:
+        sys.exit(f"Wi-Fi snapshot failed: {exc}")
+
+
+def pull():
     # Send just the reader. Compress before base64 for the line-oriented shell.
     source = "import base64,fcntl,mmap,struct,zlib\nfrom pathlib import Path\n"
-    source += inspect.getsource(snapshot)
+    source += inspect.getsource(snapshot) + inspect.getsource(frame_bytes)
     source += """
-w, h, pitch, data = snapshot()
-encoded = base64.b64encode(zlib.compress(struct.pack('<III', w, h, pitch) + data, 1))
+encoded = base64.b64encode(frame_bytes())
 for start in range(0, len(encoded), 4096):
     print(encoded[start:start+4096].decode())
 """
@@ -73,18 +95,24 @@ for start in range(0, len(encoded), 4096):
                             env=dict(os.environ, Q2_BULK="1"))
     if result.returncode:
         sys.exit(result.stdout.decode(errors="replace") or "USB capture failed")
-    data = zlib.decompress(base64.b64decode(b"".join(result.stdout.split()), validate=True))
-    w, h, pitch = struct.unpack_from("<III", data)
-    return stereo_png(w, h, pitch, data[12:])
+    return decode(base64.b64decode(b"".join(result.stdout.split()), validate=True))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: q2panelshot.py OUT.png")
-    try:
-        png = pull()
-    except (binascii.Error, zlib.error):
-        print("Damaged USB transfer; capturing a new frame", file=sys.stderr)
-        png = pull()
-    with open(sys.argv[1], "xb") as out:
+    if sys.argv[1:] == ["--serve"]:
+        if os.environ.get("SSH_ORIGINAL_COMMAND") != "snapshot":
+            sys.exit("snapshot only")
+        sys.stdout.buffer.write(frame_bytes())
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == "--wifi":
+        png = wifi()
+    elif len(sys.argv) == 2:
+        try:
+            png = pull()
+        except (binascii.Error, zlib.error):
+            print("Damaged USB transfer; capturing a new frame", file=sys.stderr)
+            png = pull()
+    else:
+        sys.exit("usage: q2panelshot.py [--wifi] OUT.png")
+    with open(sys.argv[-1], "xb") as out:
         out.write(png)

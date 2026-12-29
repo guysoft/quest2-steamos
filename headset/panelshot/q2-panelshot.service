@@ -1,0 +1,11 @@
+[Unit]
+Description=Quest stereo snapshots over key-only SSH
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/sshd -D -e -f /var/lib/q2/panelshot/sshd_config
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
