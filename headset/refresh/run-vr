@@ -17,7 +17,12 @@ fi
 # switch back finishes, or q2vrd drops a new start request during teardown.
 # Rename the layer instead of truncating a file Steam might still have mapped.
 session=/run/q2vrtest-120
+ipd=2
+if [ ! -e /var/lib/q2/ipdpos ] && [ -x "$dir/read-ipd" ]; then
+    ipd=$("$dir/read-ipd" 2>> "$log") || ipd=2
+fi
 sed -e 's/^PREFHZ=.*/PREFHZ=120/' -e 's/^VRHZ=.*/VRHZ=120/' \
+    -e "/^IPDPOS=/s/:-2}/:-$ipd}/" \
     -e 's/PSCALE=${PSCALE:-65}/PSCALE=${PSCALE:-45}/' \
     -e 's/^echo stopped > /echo stopping > /' \
     -e 's/(panel 90 Hz)/(panel 120 Hz)/' \
