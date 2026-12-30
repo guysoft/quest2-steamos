@@ -17,7 +17,7 @@ cc=(clang --target=aarch64-linux-gnu -shared -nostdlib -ffreestanding -fuse-ld=l
 "${cc[@]}" -Wl,-soname,libc.so.6 -o "$work/libc.so.6" image/src/layer/libcstub.c
 "${cc[@]}" -O2 -fPIC -fno-stack-protector -fvisibility=hidden -I"${VULKAN_INCLUDE:-/usr/include}" \
     -Wl,-soname,libq2vrdisplay.so -Wl,-z,defs -o "$lib/q2-hz/libq2vrdisplay.so" "$work/q2vrdisplay.c" "$work/libc.so.6"
-install -m 755 headset/refresh/run-vr headset/q2hz.py "$lib/q2-hz/"
+install -m 755 headset/refresh/{run-vr,read-ipd} headset/q2hz.py "$lib/q2-hz/"
 install -m 775 headset/rootfs/usr/local/lib/q2-boot/start-vr "$lib/q2-boot/"
 tar --sort=name --owner=0 --group=0 --mtime=@0 -C "$work" -cf "$out" usr/local/lib/q2-boot/start-vr usr/local/lib/q2-hz
 sha256sum "$out"

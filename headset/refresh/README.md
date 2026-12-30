@@ -33,6 +33,23 @@ flips/s in the corresponding ten-second windows. Check text clarity and
 motion while wearing the headset. Tempo Expert still submitted 604 x 646
 per eye at 28% (114.1 and 117.7 FPS in two 45-second runs).
 
+## Physical IPD slider
+
+At 120 Hz, `read-ipd` samples the Quest 2 slider at SteamVR startup.
+It reads the three factory ADC values from the tracking process's
+read-only persist mount. At least 14 of 21 readings must fall within
+one third of the smallest stop spacing from the same factory value.
+On missing or ambiguous data the launcher keeps the stock position 2.
+An explicit `/var/lib/q2/ipdpos` takes precedence; `/var/lib/q2/ipdmm`
+overrides eye separation independently. Move overrides aside to use
+the sensor, then restart SteamVR. Restart again after moving the lenses.
+
+Check `/run/q2-hz.log` for the selected stop and `vrserver.txt` for the
+active projection and separation. The driver uses its existing 58/63/68 mm
+profiles, not per-unit optical offsets. The narrow stop was verified
+physically and via OpenVR; the other stops were tested with synthetic ADC
+samples only.
+
 ## Build and install
 
 From the checkout root with Bash, clang, lld, GNU patch, tar and Vulkan
