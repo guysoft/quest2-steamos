@@ -1,6 +1,6 @@
 # Quest 2 development headset
 
-`integration/headset` combines the nineteen branches below. The reference device
+`integration/headset` combines the twenty-one branches below. The reference device
 is an unlocked Quest 2 on v59, running SteamOS from internal storage on
 slot A. Its **boot image** is based on the upstream [v0.1 release](https://github.com/URFAVF3MBOY/quest2-steamos/releases/tag/v0.1).
 The **SteamOS overlay** contains the additional files installed on the root
@@ -42,6 +42,8 @@ on the audit. The 120 Hz branch builds on the previous integration (`5b6ba64`).
 | [fix/gpu-submit-allocation](https://github.com/guysoft/quest2-steamos/compare/0e263aa...fix/gpu-submit-allocation) | [Use upstream's fragmentation-tolerant GPU submit allocation](gpu-submit/README.md) |
 | [perf/dashboard-pacing](https://github.com/guysoft/quest2-steamos/compare/46b920f...perf/dashboard-pacing) | [Reduce dashboard GPU time at 120 Hz while preserving app resolution](refresh/README.md) |
 | [fix/auto-ipd-position](https://github.com/guysoft/quest2-steamos/compare/098f122...fix/auto-ipd-position) | [Detect physical lens position at 120 Hz SteamVR startup](refresh/README.md#physical-ipd-slider) |
+| [tools/head-motion-review](https://github.com/guysoft/quest2-steamos/compare/739a435...tools/head-motion-review) | [Record and analyze v59 head motion](../tools/q2motion.py) |
+| [fix/head-angular-frame](https://github.com/guysoft/quest2-steamos/compare/739a435...fix/head-angular-frame) | [Detect and correct head rotation coordinates before prediction](head-motion/README.md) |
 
 ## Build the two artifacts
 

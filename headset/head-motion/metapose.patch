@@ -1,0 +1,25 @@
+--- metapose.c
++++ metapose.c
+@@ -5 +5 @@
+-//   +0x00 u32 valid   +0x10 orientation quat (x,y,z,w)   +0x20 position (m)   +0x2c angular velocity (rad/s, world)
++//   +0x00 u32 valid   +0x10 orientation quat (x,y,z,w)   +0x20 position (m)   +0x2c angular velocity (rad/s, detected)
+@@ -235,0 +236 @@
++#include "frame.h"
+@@ -289 +290,2 @@
+-			double tsec = bts * 1e-9, tn = now(), dt = tn - tsec; if (dt < 0) dt = 0; if (dt > 0.05) dt = 0.05;
++			bts = I64(bp + 0x60);  // re-read may have replaced the sample
++			double tsec = bts * 1e-9, tn = now(), dt = tn - tsec; if (dt < 0) dt = 0; if (dt > 0.05) dt = 0.05;
+@@ -292 +294,12 @@
+-			double wx = F(bp + 0x2c), wy = F(bp + 0x30), wz = F(bp + 0x34);           // world frame
++			static struct frame_detector detector;
++			double q[4] = {qw, qx, qy, qz};
++			double rate[3] = {F(bp + 0x2c), F(bp + 0x30), F(bp + 0x34)};
++			int before = detector.frame;
++			detect_frame(&detector, bts, q, rate);
++			if (detector.frame != before) {
++				L(detector.frame == 1 ? "desk-420: HEAD rate -> world\n" : "desk-420: WORLD rate\n");
++				flushlog(1);
++			}
++			// The reference v59 capture measured head coordinates. Use that prior until decided.
++			if (detector.frame >= 0) world_rate(q, rate);
++			double wx = rate[0], wy = rate[1], wz = rate[2];
