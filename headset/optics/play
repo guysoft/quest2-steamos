@@ -1,0 +1,25 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export HOME=/home/steamos XDG_RUNTIME_DIR=/run/user/1000 DISPLAY=:2 LANG=C.UTF-8
+exec 9>"$XDG_RUNTIME_DIR/tempo.lock"
+flock -n 9 || exit 1
+export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+export XR_RUNTIME_JSON=/opt/steamvr/steamxr_linuxarm64.json
+export VK_ICD_FILENAMES=/opt/q2gpu/share/vulkan/icd.d/freedreno_icd.aarch64.json
+export LD_LIBRARY_PATH=/opt/steamvr/bin/linuxarm64:/opt/q2gpu/lib
+export LIBGL_DRIVERS_PATH=/opt/q2gpu/lib/dri
+export Q2VR_LAYER=1 Q2VR_HOSTIMPORT=1 Q2VR_EXTLINEAR=1 Q2VR_EXTTRACE=0
+export DISABLE_VULKAN_FDM_INJECTION_LAYER=1
+export XR_API_LAYER_PATH="$PWD/layers" XR_ENABLE_API_LAYERS=XR_APILAYER_LOCAL_optics
+export MESA_SHADER_CACHE_DIR="$PWD/cache"
+umask 077
+mkdir -p cache sessions
+export OPTICS_SESSION
+OPTICS_SESSION=$(mktemp -d "$PWD/sessions/$(date -u +%Y%m%dT%H%M%SZ).XXXX")
+ln -sfn "$OPTICS_SESSION" sessions/latest
+grep -aE 'eyes: IPD|lens model Meta' /var/log/q2/vrlogs/vrserver.txt | tail -2 >sessions/latest/runtime.txt
+cat /run/q2-hz.log >>sessions/latest/runtime.txt
+exec 8>sessions/latest/views.csv
+exec taskset -c 4,5 stdbuf -oL ./OpticsLab --display-driver x11 --xr-mode on --windowed \
+    --resolution 320x180 --print-fps "$@" >sessions/latest/player.log 2>&1

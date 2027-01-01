@@ -1,0 +1,26 @@
+config_version=5
+
+[application]
+config/name="Optics Lab"
+run/main_scene="res://lab.tscn"
+
+[display]
+window/size/viewport_width=320
+window/size/viewport_height=180
+window/vsync/vsync_mode=0
+
+[physics]
+common/physics_ticks_per_second=120
+
+[rendering]
+renderer/rendering_method="mobile"
+environment/defaults/default_clear_color=Color(0.028, 0.065, 0.14, 1)
+
+[xr]
+openxr/enabled=true
+openxr/submit_depth_buffer=false
+openxr/foveation_level=0
+openxr/foveation_dynamic=false
+openxr/extensions/meta/application_space_warp=false
+openxr/extensions/frame_synthesis=false
+shaders/enabled=true

@@ -1,0 +1,31 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://lab.gd" id="1"]
+
+[node name="Lab" type="XROrigin3D"]
+script = ExtResource("1")
+
+[node name="Head" type="XRCamera3D" parent="."]
+near = 0.03
+far = 400.0
+
+[node name="Status" type="Label3D" parent="Head"]
+position = Vector3(0, -0.42, -1.18)
+font_size = 52
+pixel_size = 0.00072
+outline_size = 15
+line_spacing = 6
+no_depth_test = true
+render_priority = 10
+
+[node name="Left" type="XRController3D" parent="."]
+tracker = &"left_hand"
+pose = &"grip"
+
+[node name="Right" type="XRController3D" parent="."]
+tracker = &"right_hand"
+pose = &"grip"
+
+[node name="Targets" type="MeshInstance3D" parent="."]
+ignore_occlusion_culling = true
+extra_cull_margin = 350.0
