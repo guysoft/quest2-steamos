@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""SteamVR dashboard tab for an offline, local TempoVRWorkout install."""
+"""SteamVR dashboard tab for an offline app beside this script."""
 import ctypes as c
 from pathlib import Path
 import struct
@@ -9,6 +9,7 @@ import time
 
 
 KEY = b"q2.tempovr.workout"
+TITLE = b"TempoVRWorkout"
 ROOT = Path(__file__).resolve().parent
 
 
@@ -41,11 +42,11 @@ def dashboard(vr, show_tab):
     show = func(72, None, c.c_char_p)
     active = func(69, c.c_bool, handle)
     panel, icon = handle(), handle()
-    check(create(KEY, b"TempoVRWorkout", c.byref(panel), c.byref(icon)))
+    check(create(KEY, TITLE, c.byref(panel), c.byref(icon)))
     check(image(icon, bytes(ROOT / "icon.png")))
     check(image(panel, bytes(ROOT / "play.png")))
     check(input_method(panel, 1))  # VROverlayInputMethod_Mouse
-    print("TempoVRWorkout tab ready", flush=True)
+    print(f"{TITLE.decode()} tab ready", flush=True)
     if show_tab:
         show(KEY)
     child = None
@@ -53,7 +54,7 @@ def dashboard(vr, show_tab):
     event = c.create_string_buffer(60)
     while Path("/tmp/q2vr/pid").exists():
         if child is not None and child.poll() is not None:
-            print(f"TempoVR exited: {child.returncode}", flush=True)
+            print(f"{TITLE.decode()} exited: {child.returncode}", flush=True)
             child = None
         while poll(panel, event, len(event)):
             kind, = struct.unpack_from("<I", event)
@@ -81,4 +82,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if "--optics" in sys.argv:
+        KEY, TITLE = b"q2.optics.lab", b"Optics Lab"
     main()
