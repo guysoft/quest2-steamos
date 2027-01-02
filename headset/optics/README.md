@@ -13,7 +13,9 @@ amber cross and skyline ignore translation. The center marks align for a
 single **central** viewpoint, not simultaneously for both eyes. Some
 relative motion is natural; judge whether objects seem fixed in the room.
 
-* Right stick up/down selects a control, left/right changes one step.
+* Either stick up/down selects a control, left/right changes one step.
+  Alternatively hold the left trigger: A increases, B decreases, X
+  selects the next control and Y selects the previous one.
   Release between steps. A toggles base/test. B bookmarks the displayed
   state. Y zeros all controls. X recenters. Hold both grips to exit.
 * Right trigger compares the entire test vector against zero in random
@@ -43,7 +45,8 @@ spans and check for interruptions before interpreting votes.
 forward mm, up mm, magnification %, radial % at unit slope, total extra
 eye spacing mm. `adjusted=false` means zero applied. `poses.csv` logs head
 and controller transforms in metres and xyzw, confidence and FPS during
-focused use after centering. `views.csv` samples every fourth submission:
+focused use after centering. The last eight columns compare OpenXR and
+raw stick axes (right XY then left XY for each). `views.csv` samples every fourth submission:
 Unix seconds, XR display time, frame, result, eye, xyz, xyzw, FOV left,
 right, up, down in radians, width and height. `runtime.txt` records the
 driver lens and refresh diagnostics. Keep recordings out of git.

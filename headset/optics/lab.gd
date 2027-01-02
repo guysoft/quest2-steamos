@@ -20,7 +20,10 @@ var adjusted := true
 var focused := false
 var centered := false
 var armed := false
-var stick_free := true
+var stick_free := false
+var ctl: FileAccess
+var axes := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+var stick_label := "Stick: neutral"
 var pressed := {}
 var exit_time := 0.0
 var trial := 0
@@ -49,7 +52,8 @@ func _ready() -> void:
 		push_error("Cannot create session logs")
 		get_tree().quit(1)
 		return
-	samples.store_line("ms,trial,phase,adjusted,fps,confidence,x,y,z,qx,qy,qz,qw,left,lx,ly,lz,lqx,lqy,lqz,lqw,right,rx,ry,rz,rqx,rqy,rqz,rqw")
+	ctl = FileAccess.open("/dev/shm/q2ctl", FileAccess.READ)
+	samples.store_line("ms,trial,phase,adjusted,fps,confidence,x,y,z,qx,qy,qz,qw,left,lx,ly,lz,lqx,lqy,lqz,lqw,right,rx,ry,rz,rqx,rqy,rqz,rqw,xr_rx,xr_ry,xr_lx,xr_ly,raw_rx,raw_ry,raw_lx,raw_ly")
 	material.shader = RAYS
 	targets.mesh = TARGETS.new().build()
 	targets.material_override = material
@@ -61,6 +65,8 @@ func _ready() -> void:
 func _focus(active: bool) -> void:
 	focused = active
 	armed = false
+	stick_free = false
+	exit_time = 0
 	if not active and phase >= 0:
 		_cancel("interrupted")
 	_event("focus", {"active": active})
@@ -106,10 +112,13 @@ func _sample(ms: int) -> void:
 	var tracker := XRServer.get_tracker("head") as XRPositionalTracker
 	var pose := tracker.get_pose("default") if tracker else null
 	var confidence := int(pose.tracking_confidence) if pose and pose.has_tracking_data else 0
+	var axis_log := ""
+	for axis: Vector2 in axes:
+		axis_log += ",%.3f,%.3f" % [axis.x, axis.y]
 	samples.store_line("%d,%d,%d,%d,%d,%d,%s,%d,%s,%d,%s" % [ms, trial, phase, int(adjusted),
 		Engine.get_frames_per_second(), confidence, _pose(head),
 		int(left.get_has_tracking_data() and not left.position.is_zero_approx()), _pose(left),
-		int(right.get_has_tracking_data() and not right.position.is_zero_approx()), _pose(right)])
+		int(right.get_has_tracking_data() and not right.position.is_zero_approx()), _pose(right)] + axis_log)
 	if confidence == 0 and phase >= 0:
 		_cancel("tracking_lost")
 
@@ -173,8 +182,10 @@ func _action(key: String) -> void:
 				_trial_step()
 			return
 		"next", "prev":
+			until_ms = 0
 			selected = posmod(selected + (1 if key == "next" else -1), NAMES.size())
 		"more", "less":
+			until_ms = 0
 			var step: float = STEPS[selected] * (1 if key == "more" else -1)
 			values[selected] = clampf(values[selected] + step, -LIMITS[selected], LIMITS[selected])
 			adjusted = true
@@ -182,27 +193,64 @@ func _action(key: String) -> void:
 	_event(key)
 
 
+func _read_sticks() -> void:
+	axes[0] = right.get_vector2("primary")
+	axes[1] = left.get_vector2("primary")
+	if not ctl:
+		return
+	# The v59 bridge publishes two seqlocked slots, left then right.
+	# Read independently of SteamVR's action bindings for comparison.
+	ctl.seek(0)
+	# Read the full page: short seeks within libc's input buffer can
+	# otherwise keep repeating the initial sample indefinitely.
+	var data := ctl.get_buffer(4096)
+	ctl.seek(0)
+	var check := ctl.get_buffer(4096)
+	if data.size() != 4096 or check.size() != 4096 or data.decode_u32(0) & 1 or data.decode_u32(0) != check.decode_u32(0):
+		return
+	axes[2] = Vector2(data.decode_double(216), data.decode_double(224))
+	axes[3] = Vector2(data.decode_double(88), data.decode_double(96))
+
+
+func _stick_action() -> String:
+	var source := 0
+	for i in range(1, axes.size()):
+		if axes[i].length_squared() > axes[source].length_squared():
+			source = i
+	var stick: Vector2 = axes[source]
+	if stick.length() < 0.25:
+		stick_free = true
+		stick_label = "Stick: neutral"
+		return ""
+	stick_label = "%s  X %+.2f  Y %+.2f" % [["XR R", "XR L", "Raw R", "Raw L"][source], stick.x, stick.y]
+	if not stick_free or stick.length() < 0.5:
+		return ""
+	stick_free = false
+	if absf(stick.x) > absf(stick.y):
+		return "more" if stick.x > 0 else "less"
+	return "prev" if stick.y > 0 else "next"
+
+
 func _controls(delta: float) -> void:
 	var buttons := {"A": right.is_button_pressed("ax_button"), "B": right.is_button_pressed("by_button"),
 		"X": left.is_button_pressed("ax_button"), "Y": left.is_button_pressed("by_button"),
 		"test": right.get_float("trigger") > 0.65}
-	var stick := right.get_vector2("primary")
+	_read_sticks()
+	var move := _stick_action()
+	var alternate := left.get_float("trigger") > 0.6 and phase < 0
+	if alternate:
+		stick_label = "A +    B -    X next    Y previous"
 	if not armed:
-		armed = not buttons.values().has(true) and stick.length() < 0.3
+		armed = not buttons.values().has(true)
 		pressed = buttons
 		return
 	for key in buttons:
 		if buttons[key] and not pressed.get(key, false):
-			_action(key)
+			var shortcuts := {"A": "more", "B": "less", "X": "next", "Y": "prev"}
+			_action(shortcuts.get(key, key) if alternate else key)
 	pressed = buttons
-	if stick.length() < 0.35:
-		stick_free = true
-	elif stick_free and stick.length() > 0.75:
-		stick_free = false
-		if absf(stick.x) > absf(stick.y):
-			_action("more" if stick.x > 0 else "less")
-		else:
-			_action("prev" if stick.y > 0 else "next")
+	if move != "" and not alternate and phase < 0:
+		_action(move)
 	if left.get_float("grip") > 0.75 and right.get_float("grip") > 0.75:
 		exit_time += delta
 		if exit_time > 1.2:
@@ -244,4 +292,4 @@ func _process(delta: float) -> void:
 		status.text = "%d / 2    %s    %ds\nY cancel" % [phase + 1, cue, ceili((10000-elapsed)/1000.0)]
 	else:
 		var title := "%s   %s: %+.1f %s" % ["TEST" if adjusted else "BASE", NAMES[selected], values[selected] if adjusted else 0.0, UNITS[selected]]
-		status.text = (message if ms < until_ms else title) + "\nStick: up/down select, left/right adjust\nA compare    B save    X center    Y zero\nRight trigger: blind test    Both grips: exit"
+		status.text = title + "\n" + (message if ms < until_ms else stick_label) + "\nStick: up/down select, left/right adjust\nA compare   B save   X center   Y zero\nHold L trigger: edit   R: test   Grips: exit"
